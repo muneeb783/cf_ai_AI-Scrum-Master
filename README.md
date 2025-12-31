@@ -1,237 +1,307 @@
-# 🤖 Chat Agent Starter Kit
+# Async Scrum Master Agent
 
-![npm i agents command](./npm-agents-banner.svg)
-
-<a href="https://deploy.workers.cloudflare.com/?url=https://github.com/cloudflare/agents-starter"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare"/></a>
-
-A starter template for building AI-powered chat agents using Cloudflare's Agent platform, powered by [`agents`](https://www.npmjs.com/package/agents). This project provides a foundation for creating interactive chat experiences with AI, complete with a modern UI and tool integration capabilities.
+A serverless, stateful AI agent that automates daily standup meetings for teams. Built on Cloudflare Workers with Durable Objects, Workflows, and Workers AI (Llama 3.3).
 
 ## Features
 
-- 💬 Interactive chat interface with AI
-- 🛠️ Built-in tool system with human-in-the-loop confirmation
-- 📅 Advanced task scheduling (one-time, delayed, and recurring via cron)
-- 🌓 Dark/Light theme support
-- ⚡️ Real-time streaming responses
-- 🔄 State management and chat history
-- 🎨 Modern, responsive UI
+- **Automated Daily Standups** - CRON-triggered at 9 AM ET (Monday-Friday)
+- **Contextual Questions** - AI remembers previous blockers and asks relevant follow-ups
+- **Interactive Q&A** - Team members can ask questions about progress anytime
+- **Follow-up Tracking** - Unanswered questions are automatically asked in the next standup
+- **Real-time Updates** - WebSocket-based chat with instant message delivery
+- **Persistent Memory** - SQLite storage for update history and follow-ups
+- **AI-Powered Summaries** - Automatic standup summaries when all updates are collected
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        Cloudflare Edge                          │
+├─────────────────────────────────────────────────────────────────┤
+│  ┌─────────────┐    ┌──────────────────┐    ┌────────────────┐ │
+│  │   Worker    │───▶│  StandupWorkflow │───▶│  ScrumAgent    │ │
+│  │ (Entry Pt)  │    │  (CRON Trigger)  │    │ (Durable Obj)  │ │
+│  └─────────────┘    └──────────────────┘    └───────┬────────┘ │
+│         │                                           │          │
+│         │           ┌──────────────────┐           │          │
+│         └──────────▶│   Workers AI     │◀──────────┘          │
+│                     │  (Llama 3.3)     │                       │
+│                     └──────────────────┘                       │
+│                              │                                  │
+│                     ┌────────▼────────┐                        │
+│                     │     SQLite      │                        │
+│                     │  (Persistent)   │                        │
+│                     └─────────────────┘                        │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+## Tech Stack
+
+| Component | Technology |
+|-----------|------------|
+| Compute | Cloudflare Workers (TypeScript) |
+| State | Durable Objects with SQLite |
+| AI Model | Llama 3.3 70B (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`) |
+| Scheduling | Cloudflare Workflows + CRON Triggers |
+| Frontend | React with `agents/react` hooks |
+| Real-time | WebSockets via Durable Objects |
 
 ## Prerequisites
 
-- Cloudflare account
-- OpenAI API key
+- [Node.js](https://nodejs.org/) (v18 or later)
+- [Cloudflare Account](https://dash.cloudflare.com/sign-up) (free tier works)
+- [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/install-and-update/)
 
 ## Quick Start
 
-1. Create a new project:
+### 1. Clone and Install
 
 ```bash
-npx create-cloudflare@latest --template cloudflare/agents-starter
-```
-
-2. Install dependencies:
-
-```bash
+git clone <repository-url>
+cd cloudfare
 npm install
 ```
 
-3. Set up your environment:
-
-Create a `.dev.vars` file:
-
-```env
-OPENAI_API_KEY=your_openai_api_key
-```
-
-4. Run locally:
+### 2. Login to Cloudflare
 
 ```bash
-npm start
+npx wrangler login
 ```
 
-5. Deploy:
+### 3. Run Locally
+
+```bash
+npm run dev
+```
+
+Open http://localhost:5173 in your browser.
+
+> **Note:** AI features require Cloudflare authentication as they use Workers AI remotely.
+
+### 4. Deploy to Production
 
 ```bash
 npm run deploy
 ```
 
+## Running Instructions
+
+### Local Development
+
+1. Start the development server:
+   ```bash
+   npm run dev
+   ```
+
+2. Open the app at http://localhost:5173
+
+3. Select a team member (Alice, Bob, or Charlie)
+
+4. **Test the standup flow:**
+   - Click "Trigger Standup" button
+   - AI will generate personalized questions for each team member
+   - Submit your update in the input field
+   - Once all 3 team members submit, AI generates a summary
+
+5. **Test the Q&A feature:**
+   - Switch to "Ask Question" mode (cyan button)
+   - Ask questions like:
+     - "What is Alice working on?"
+     - "Does anyone have blockers?"
+     - "What was the team's progress yesterday?"
+
+### Testing Components
+
+#### 1. Trigger Standup Manually
+
+Using the UI:
+- Click the "Trigger Standup" button in the header
+
+Using curl:
+```bash
+curl -X POST http://localhost:8787/api/direct-trigger
+```
+
+#### 2. Test CRON Trigger Locally
+
+```bash
+curl -X POST "http://localhost:8787/cdn-cgi/handler/scheduled"
+```
+
+#### 3. Test Q&A Chatbot
+
+1. Select a user in the UI
+2. Toggle to "Ask Question" mode
+3. Type questions about team progress
+4. AI responds using stored standup data
+
+#### 4. Test Follow-up System
+
+1. Ask a question the AI can't answer (e.g., about a ticket not mentioned)
+2. AI will offer to add it as a follow-up
+3. Click "Yes, ask in next standup"
+4. Trigger a new standup - the question will be included
+
+### Deployed Version
+
+After deploying with `npm run deploy`:
+
+1. Access your app at `https://async-scrum-master.<your-subdomain>.workers.dev`
+
+2. The CRON trigger runs automatically at 9 AM ET (14:00 UTC), Monday-Friday
+
+3. All team members can connect simultaneously from different browsers
+
 ## Project Structure
 
 ```
 ├── src/
-│   ├── app.tsx        # Chat UI implementation
-│   ├── server.ts      # Chat agent logic
-│   ├── tools.ts       # Tool definitions
-│   ├── utils.ts       # Helper functions
-│   └── styles.css     # UI styling
+│   ├── server.ts      # Worker entry point, routing, CRON handler
+│   ├── agent.ts       # ScrumAgent Durable Object (main logic)
+│   ├── workflow.ts    # StandupWorkflow (CRON orchestration)
+│   ├── types.ts       # TypeScript interfaces
+│   ├── app.tsx        # React frontend
+│   ├── client.tsx     # React entry point
+│   └── styles.css     # Tailwind styles
+├── wrangler.jsonc     # Cloudflare configuration
+├── vite.config.ts     # Vite build configuration
+├── tsconfig.json      # TypeScript configuration
+└── package.json       # Dependencies
 ```
 
-## Customization Guide
+## API Endpoints
 
-### Adding New Tools
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/direct-trigger` | POST | Manually trigger a standup |
+| `/api/trigger-standup` | POST | Trigger via workflow |
+| `/agents/scrum-agent/engineering-team` | WebSocket | Real-time chat connection |
 
-Add new tools in `tools.ts` using the tool builder:
+## Database Schema
 
-```ts
-// Example of a tool that requires confirmation
-const searchDatabase = tool({
-  description: "Search the database for user records",
-  parameters: z.object({
-    query: z.string(),
-    limit: z.number().optional()
-  })
-  // No execute function = requires confirmation
-});
-
-// Example of an auto-executing tool
-const getCurrentTime = tool({
-  description: "Get current server time",
-  parameters: z.object({}),
-  execute: async () => new Date().toISOString()
-});
-
-// Scheduling tool implementation
-const scheduleTask = tool({
-  description:
-    "schedule a task to be executed at a later time. 'when' can be a date, a delay in seconds, or a cron pattern.",
-  parameters: z.object({
-    type: z.enum(["scheduled", "delayed", "cron"]),
-    when: z.union([z.number(), z.string()]),
-    payload: z.string()
-  }),
-  execute: async ({ type, when, payload }) => {
-    // ... see the implementation in tools.ts
-  }
-});
+### updates table
+```sql
+CREATE TABLE updates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL,
+  status_text TEXT NOT NULL,
+  blocker TEXT,
+  date TEXT NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
 ```
 
-To handle tool confirmations, add execution functions to the `executions` object:
-
-```typescript
-export const executions = {
-  searchDatabase: async ({
-    query,
-    limit
-  }: {
-    query: string;
-    limit?: number;
-  }) => {
-    // Implementation for when the tool is confirmed
-    const results = await db.search(query, limit);
-    return results;
-  }
-  // Add more execution handlers for other tools that require confirmation
-};
+### follow_ups table
+```sql
+CREATE TABLE follow_ups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  target_username TEXT,
+  question TEXT NOT NULL,
+  asked_by TEXT NOT NULL,
+  ticket_reference TEXT,
+  created_date TEXT NOT NULL,
+  addressed BOOLEAN DEFAULT FALSE
+);
 ```
 
-Tools can be configured in two ways:
+## Configuration
 
-1. With an `execute` function for automatic execution
-2. Without an `execute` function, requiring confirmation and using the `executions` object to handle the confirmed action. NOTE: The keys in `executions` should match `toolsRequiringConfirmation` in `app.tsx`.
+### wrangler.jsonc
 
-### Use a different AI model provider
-
-The starting [`server.ts`](https://github.com/cloudflare/agents-starter/blob/main/src/server.ts) implementation uses the [`ai-sdk`](https://sdk.vercel.ai/docs/introduction) and the [OpenAI provider](https://sdk.vercel.ai/providers/ai-sdk-providers/openai), but you can use any AI model provider by:
-
-1. Installing an alternative AI provider for the `ai-sdk`, such as the [`workers-ai-provider`](https://sdk.vercel.ai/providers/community-providers/cloudflare-workers-ai) or [`anthropic`](https://sdk.vercel.ai/providers/ai-sdk-providers/anthropic) provider:
-2. Replacing the AI SDK with the [OpenAI SDK](https://github.com/openai/openai-node)
-3. Using the Cloudflare [Workers AI + AI Gateway](https://developers.cloudflare.com/ai-gateway/providers/workersai/#workers-binding) binding API directly
-
-For example, to use the [`workers-ai-provider`](https://sdk.vercel.ai/providers/community-providers/cloudflare-workers-ai), install the package:
-
-```sh
-npm install workers-ai-provider
-```
-
-Add an `ai` binding to `wrangler.jsonc`:
+Key configuration options:
 
 ```jsonc
-// rest of file
-  "ai": {
-    "binding": "AI"
+{
+  "name": "async-scrum-master",
+  "ai": { "binding": "AI", "remote": true },
+  "durable_objects": {
+    "bindings": [{ "name": "ScrumAgent", "class_name": "ScrumAgent" }]
+  },
+  "workflows": [{
+    "name": "standup-workflow",
+    "binding": "STANDUP_WORKFLOW",
+    "class_name": "StandupWorkflow"
+  }],
+  "triggers": {
+    "crons": ["0 14 * * 1-5"]  // 9 AM ET (14:00 UTC)
   }
-// rest of file
+}
 ```
 
-Replace the `@ai-sdk/openai` import and usage with the `workers-ai-provider`:
+### Changing the CRON Schedule
 
-```diff
-// server.ts
-// Change the imports
-- import { openai } from "@ai-sdk/openai";
-+ import { createWorkersAI } from 'workers-ai-provider';
+Edit the `crons` array in `wrangler.jsonc`:
 
-// Create a Workers AI instance
-+ const workersai = createWorkersAI({ binding: env.AI });
-
-// Use it when calling the streamText method (or other methods)
-// from the ai-sdk
-- const model = openai("gpt-4o-2024-11-20");
-+ const model = workersai("@cf/deepseek-ai/deepseek-r1-distill-qwen-32b")
+```jsonc
+"triggers": {
+  "crons": ["0 14 * * 1-5"]  // Current: 9 AM ET, Mon-Fri
+}
 ```
 
-Commit your changes and then run the `agents-starter` as per the rest of this README.
+Common patterns:
+- `0 14 * * 1-5` - 9 AM ET, weekdays
+- `0 9 * * *` - 9 AM UTC, every day
+- `0 15 * * 1-5` - 10 AM ET, weekdays
 
-### Modifying the UI
+### Adding Team Members
 
-The chat interface is built with React and can be customized in `app.tsx`:
+Edit `TEAM_MEMBERS` in `src/types.ts`:
 
-- Modify the theme colors in `styles.css`
-- Add new UI components in the chat container
-- Customize message rendering and tool confirmation dialogs
-- Add new controls to the header
+```typescript
+export const TEAM_MEMBERS = ["Alice", "Bob", "Charlie", "David"] as const;
+```
 
-### Example Use Cases
+## Example Interaction
 
-1. **Customer Support Agent**
-   - Add tools for:
-     - Ticket creation/lookup
-     - Order status checking
-     - Product recommendations
-     - FAQ database search
+```
+[9:00 AM - CRON Triggers]
 
-2. **Development Assistant**
-   - Integrate tools for:
-     - Code linting
-     - Git operations
-     - Documentation search
-     - Dependency checking
+Scrum Master → Alice: "Good morning Alice! Yesterday you mentioned
+being blocked on API keys. Is that resolved? What's your update for today?"
 
-3. **Data Analysis Assistant**
-   - Build tools for:
-     - Database querying
-     - Data visualization
-     - Statistical analysis
-     - Report generation
+Alice: "Yes, fixed the API issue. Now working on the dashboard UI.
+No blockers today."
 
-4. **Personal Productivity Assistant**
-   - Implement tools for:
-     - Task scheduling with flexible timing options
-     - One-time, delayed, and recurring task management
-     - Task tracking with reminders
-     - Email drafting
-     - Note taking
+Scrum Master: "Update recorded for Alice"
 
-5. **Scheduling Assistant**
-   - Build tools for:
-     - One-time event scheduling using specific dates
-     - Delayed task execution (e.g., "remind me in 30 minutes")
-     - Recurring tasks using cron patterns
-     - Task payload management
-     - Flexible scheduling patterns
+[Later that day]
 
-Each use case can be implemented by:
+Bob: "What is Alice working on?"
 
-1. Adding relevant tools in `tools.ts`
-2. Customizing the UI for specific interactions
-3. Extending the agent's capabilities in `server.ts`
-4. Adding any necessary external API integrations
+Scrum Master: "Based on today's standup, Alice is working on the
+dashboard UI. She resolved her previous blocker with API keys."
 
-## Learn More
+Bob: "Did anyone mention the deployment pipeline?"
 
-- [`agents`](https://github.com/cloudflare/agents/blob/main/packages/agents/README.md)
-- [Cloudflare Agents Documentation](https://developers.cloudflare.com/agents/)
-- [Cloudflare Workers Documentation](https://developers.cloudflare.com/workers/)
+Scrum Master: "No one mentioned the deployment pipeline in today's
+standup. Would you like me to ask about this in the next standup?"
+
+Bob: [clicks "Yes, ask in next standup"]
+
+Scrum Master: "Got it! I'll ask the team about this in the next standup."
+
+[Next day - Standup includes the follow-up question]
+```
+
+## Troubleshooting
+
+### "You must be logged in to use wrangler dev in remote mode"
+
+Run `npx wrangler login` to authenticate with Cloudflare.
+
+### AI responses not working
+
+Workers AI requires a Cloudflare account. Ensure you're logged in with `wrangler login`.
+
+### WebSocket connection fails
+
+Check that the agent name matches: `scrum-agent` (kebab-case of `ScrumAgent`).
+
+### CRON not triggering
+
+- Verify the schedule in `wrangler.jsonc`
+- Check Cloudflare dashboard for CRON trigger logs
+- Test manually with `curl -X POST http://localhost:8787/cdn-cgi/handler/scheduled`
 
 ## License
 
