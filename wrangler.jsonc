@@ -1,0 +1,54 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "async-scrum-master",
+	"main": "src/server.ts",
+	"compatibility_date": "2024-12-17",
+	"compatibility_flags": ["nodejs_compat"],
+
+	// AI binding for Llama 3.3
+	"ai": {
+		"binding": "AI",
+		"remote": true
+	},
+
+	// Static assets directory
+	"assets": {
+		"directory": "public"
+	},
+
+	// Durable Objects bindings
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "ScrumAgent",
+				"class_name": "ScrumAgent"
+			}
+		]
+	},
+
+	// SQLite migrations for the Durable Object
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["ScrumAgent"]
+		}
+	],
+
+	// Workflow binding for scheduled standups
+	"workflows": [
+		{
+			"name": "standup-workflow",
+			"binding": "STANDUP_WORKFLOW",
+			"class_name": "StandupWorkflow"
+		}
+	],
+
+	// CRON trigger: 9 AM Eastern = 14:00 UTC (Mon-Fri)
+	"triggers": {
+		"crons": ["0 14 * * 1-5"]
+	},
+
+	"observability": {
+		"enabled": true
+	}
+}
